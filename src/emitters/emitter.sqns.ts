@@ -48,6 +48,7 @@ import { LambdaClient } from "../utils/lambda.client";
 import { IOutbox, OutboxConfig, OutboxEventPayload } from "../outbox/types";
 import { Outbox } from "../outbox/outbox.sqns";
 import { delay } from "../utils/utils";
+import { LogThrottle, withReceiveBackoff } from "../utils/consumer-backoff";
 import { DynamoClient } from "../utils/dynamo.client";
 import { DynamoTable } from "../utils/types";
 import { DynamoTablesStructure } from "../utils/constants";
@@ -738,7 +739,11 @@ export class SqnsEmitter implements IEmitter {
        * in the batch throws
        */
       shouldDeleteMessages: false,
-      sqs: this.sqsProducer.client,
+      /**
+       * Back off on receive failures (e.g. a missing queue) instead of
+       * re-polling immediately
+       */
+      sqs: withReceiveBackoff(this.sqsProducer.client),
       region: this.options.awsConfig?.region,
       queueUrl: queue.url,
       messageAttributeNames: ["All"],
@@ -755,10 +760,22 @@ export class SqnsEmitter implements IEmitter {
       visibilityTimeout: queue.visibilityTimeout || DEFAULT_VISIBILITY_TIMEOUT,
     });
 
+    const queueErrorLogThrottle = new LogThrottle();
     consumer.on("error", (error, message) => {
-      this.logger.error(
-        `Queue error ${queue.topic.name} ${queue.url} ${JSON.stringify(error)}`
+      const { shouldLog, suppressed } = queueErrorLogThrottle.check(
+        `${(error as any)?.code ?? error?.name}:${error?.message}`
       );
+      if (shouldLog) {
+        this.logger.error(
+          `Queue error ${queue.topic.name} ${queue.url} ${JSON.stringify(
+            error
+          )}${
+            suppressed
+              ? ` (same error repeated ${suppressed} times since last logged)`
+              : ""
+          }`
+        );
+      }
       this.logFailedEvent({
         failureType: FailedEventCategory.QueueError,
         topic: queue.topic.name,

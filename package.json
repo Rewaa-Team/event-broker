@@ -1,13 +1,14 @@
 {
   "name": "@rewaa-team/event-broker",
-  "version": "9.1.1",
+  "version": "9.1.2",
   "description": "A broker for all the events that Rewaa will ever produce or consume",
   "main": "dist/index.js",
   "scripts": {
     "prepublish": "npm run build",
     "build": "tsc",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "test:integration": "NODE_OPTIONS='--experimental-vm-modules' jest --config jest.integration.config.ts --runInBand --forceExit"
+    "test": "jest --config jest.unit.config.ts",
+    "test:integration": "NODE_OPTIONS='--experimental-vm-modules' jest --config jest.integration.config.ts --runInBand --forceExit",
+    "test:unit": "jest --config jest.unit.config.ts"
   },
   "repository": {
     "type": "git",
